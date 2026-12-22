@@ -1,0 +1,25 @@
+{
+ "id": "Diverse_Images",
+ "titre": "Grand Feu — 1 039 émaux au four",
+ "date": "2026-12-22",
+ "palette": "inferno",
+ "medias": 1052,
+ "types": [
+  "images",
+  "motifs",
+  "boutons",
+  "bd",
+  "webp animé",
+  "audio",
+  "musique"
+ ],
+ "apercu": "_site/apercu.jpg",
+ "curseur": {
+  "forme": "goutte d'émail en fusion de 26 px suspendue à la pointe, qui s'étire et se balance avec la vitesse",
+  "centre": "pointe de pyromètre : disque ivoire de 5 px cerné de braise #1a0604, au point visé exact",
+  "couleur": "les trois couleurs réelles de l'image survolée, en couches dans la goutte",
+  "trainee": "coulure : des perles tombent sous leur poids et refroidissent du jaune au rouge sombre (canvas, 90 au plus)",
+  "survol": "deux filets d'émail partent du haut de la carte et se rejoignent en bas + étiquette « ◉ Regarder · titre · température »",
+  "clic": "tressaillage : sept à onze craquelures courent depuis l'impact + onde de chaleur dans le shader"
+ }
+}
