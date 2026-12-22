@@ -70,8 +70,10 @@ function rosaceSon(cv, s, niv) {
 
 /* Messages et copie */
 function toast(txt, couleur) {
-  var z = $("toasts");
-  if (!z) { z = D.createElement("div"); z.id = "toasts"; z.setAttribute("aria-live", "polite"); D.body.appendChild(z); }
+  var z = $("toasts"), d = D.querySelectorAll("dialog[open]"), hote = (D.activeElement && D.activeElement.closest("dialog[open]")) || (d.length ? d[d.length - 1] : D.body); // dans la fenêtre ouverte, sinon caché sous son voile et muet
+  if (!z) { z = D.createElement("div"); z.id = "toasts"; z.setAttribute("aria-live", "polite"); }
+  if (z.parentNode !== hote) hote.appendChild(z);
+  if (HTMLElement.prototype.hasOwnProperty("popover")) { z.popover = "manual"; if (z.matches(":popover-open")) z.hidePopover(); z.showPopover(); var c = $("calque-curseur"); if (c && c.matches(":popover-open")) { c.hidePopover(); c.showPopover(); } } // le curseur reste au-dessus du message
   var t = D.createElement("div"); t.className = "toast"; t.setAttribute("role", "status");
   t.innerHTML = "<i aria-hidden=\"true\"" + (couleur ? " style=\"--c:" + esc(couleur) + "\"" : "") + "></i>" + esc(txt);
   z.appendChild(t); setTimeout(function () { t.remove(); }, 2700);
@@ -93,7 +95,8 @@ function message(txt) {
 /* Thèmes (palettes et graines × jour / nuit / auto) */
 function ambianceActive() { return [H.getAttribute("data-ambiance") || A.defaut, H.getAttribute("data-mode-choisi") || "auto"]; }
 function changerAmbiance(slug, mode, x, y, memoriser) {
-  if (memoriser !== false) { ecrire("ambiance", slug); ecrire("mode", mode); }
+  if (memoriser !== false) { if (slug) ecrire("ambiance", slug); ecrire("mode", mode); }
+  slug = slug || ambianceActive()[0]; // clarté seule : thème choisi gardé
   var faire = function () { window.appliquerAmbiance(slug, mode); majRoue(); D.dispatchEvent(new CustomEvent("ambiance")); };
   if (reduit() || !D.startViewTransition) { faire(); return; }
   H.style.setProperty("--vtx", (x == null ? innerWidth / 2 : x) + "px"); H.style.setProperty("--vty", (y == null ? innerHeight / 2 : y) + "px");
@@ -156,7 +159,16 @@ function fenetre(page, nom, dimensions) {
   if (aCharger) w.location.href = new URL(R + "_site/" + page, location.href).href;
   try { w.focus(); } catch (e) { /* rien */ }
 }
-function etatMusique() { H.classList.toggle("musique-en-cours", lire("lecture") === "1"); }
+function etatMusique() {
+  var v = null; try { v = JSON.parse(lire("piste") || "null"); } catch (e) { v = null; }
+  clearTimeout(etatMusique.t);
+  if (lire("lecture") === "1") { // un lecteur vivant publie toutes les 5 s
+    var reste = v ? 15000 - Math.abs(Date.now() - v.at) : 0;
+    if (reste > 0) etatMusique.t = setTimeout(etatMusique, reste + 100);
+    else { ecrire("lecture", "0"); if (lire("lecture") === "0") dispatchEvent(new StorageEvent("storage", { key: "lecture" })); }
+  }
+  H.classList.toggle("musique-en-cours", lire("lecture") === "1");
+}
 
 /* Dock : loupe vers le bas (transform seulement) */
 function dock() {
@@ -183,7 +195,8 @@ function couleurDe(el) {
   return c || getComputedStyle(H).getPropertyValue("--accent1").trim();
 }
 function naviguer(url, couleur, x, y) {
-  if (!flot || reduit() || !MOD.inondation) { location.href = url; return; }
+  var u = new URL(url, location.href), ici = u.hash && u.href.split("#")[0] === location.href.split("#")[0]; // simple ancre : pas de rechargement, donc pas de voile
+  if (!flot || ici || reduit() || !MOD.inondation) { location.href = url; return; }
   flot.style.setProperty("--flot", couleur); flot.style.setProperty("--x", x + "px"); flot.style.setProperty("--y", y + "px");
   flot.className = ""; void flot.offsetWidth; flot.className = "couvre";
   try { sessionStorage.setItem("inondation", couleur); } catch (e) { /* rien */ }
@@ -221,7 +234,7 @@ function voir(i, depuis) { // image : visionneuse sur place ; musique : salle d'
 function hasard(depuis) {
   if (!ICONES.length) return;
   var i = ICONES[Math.floor(Math.random() * ICONES.length)];
-  toast("Au hasard : «\xa0" + i.nom + "\xa0»", i.vif); voir(i, depuis && depuis.focus ? depuis : null);
+  voir(i, depuis && depuis.focus ? depuis : null); toast("Au hasard : «\xa0" + i.nom + "\xa0»", i.vif); // après l'ouverture, sinon caché sous la visionneuse
 }
 
 /* Dialogues natifs (<dialog> modal : couche supérieure, Échap, focus rendu) */
@@ -238,7 +251,8 @@ function dialogue(id, titreId, html, classe) {
   d.addEventListener("close", function () {
     remonterCurseur(); var o = d._origine; d._origine = null;
     if (d._bouton) d._bouton.setAttribute("aria-expanded", "false");
-    if (o && o.isConnected && o.focus) o.focus({ preventScroll: true });
+    var rendre = d._rendre = function () { if (o && o.isConnected && o.focus) o.focus({ preventScroll: true }); }; rendre();
+    if (D.fullscreenElement) D.addEventListener("fullscreenchange", rendre, { once: true }); // en plein écran le reste de la page est inerte : focus rendu à la sortie
     d.dispatchEvent(new CustomEvent("ferme"));
   });
   return d;
@@ -288,7 +302,7 @@ function construireRoue() {
   roue.addEventListener("click", function (e) {
     var o = e.target.closest(".orbe"), m = e.target.closest(".segment button");
     if (o) { var r = o.getBoundingClientRect(), s = o.getAttribute("data-amb"); changerAmbiance(s, ambianceActive()[1], r.left + r.width / 2, r.top + r.height / 2); toast("Thème «\xa0" + A.l[s].n + "\xa0»", A.l[s].g[0]); return; }
-    if (m) { var rm = m.getBoundingClientRect(); changerAmbiance(ambianceActive()[0], m.getAttribute("data-mode"), rm.left + rm.width / 2, rm.top + rm.height / 2); return; }
+    if (m) { var rm = m.getBoundingClientRect(); changerAmbiance(null, m.getAttribute("data-mode"), rm.left + rm.width / 2, rm.top + rm.height / 2); return; }
     if (e.target.closest("#roue-cameleon")) { basculerCameleon(); return; }
     if (e.target.closest("#roue-hasard")) { var h2 = A.ordre[Math.floor(Math.random() * A.ordre.length)]; changerAmbiance(h2, ambianceActive()[1]); roue.querySelector(".orbe[data-amb=\"" + h2 + "\"]").focus(); }
   });
@@ -362,7 +376,7 @@ function ouvrirGalaxie(depuis) {
 var cs = null, csSel = 0, csRes = [], NOMS = null;
 function aller(page) { naviguer(new URL(R + page, location.href).href, couleurDe(), innerWidth / 2, innerHeight / 2); }
 function commandes() { // faire : une fonction, ou la page où aller
-  function clarte(m) { return function () { changerAmbiance(ambianceActive()[0], m); }; }
+  function clarte(m) { return function () { changerAmbiance(null, m); }; }
   var c = [
     ["☾", "nuit", "Passer en nuit", clarte("nuit")],
     ["☀", "jour", "Passer en jour", clarte("jour")],
@@ -402,7 +416,7 @@ function score(q, t) { // → [score, positions] ; sous-chaîne > sous-séquence
   if (i >= 0) { var p = []; for (var k = 0; k < q.length; k++) p.push(i + k); return [1000 - i * 2 + (i === 0 || t[i - 1] === " " ? 200 : 0) - t.length * 0.5, p]; }
   var pos = [], j = 0, s = 0, suite = 0;
   for (var c = 0; c < t.length && j < q.length; c++) if (t[c] === q[j]) { pos.push(c); suite = pos.length > 1 && pos[pos.length - 2] === c - 1 ? suite + 1 : 0; s += 10 + suite * 8 + (c === 0 || t[c - 1] === " " ? 12 : 0); j++; }
-  return j === q.length ? [s - t.length * 0.5, pos] : null;
+  s -= t.length * 0.5; return j === q.length ? [s < 900 ? s : 1000 - 90000 / s, pos] : null; // lâche : sous 1000
 }
 console.assert(score("pluie", "pluie et orage")[0] > score("plie", "pluie et orage")[0], "site.js : score");
 function historique() { try { return JSON.parse(lire("console") || "[]"); } catch (e) { return []; } }
@@ -415,7 +429,7 @@ function chercher(q) {
     return res.concat(CMDS.slice(0, 15).filter(function (c) { return hist.indexOf(c.cle) < 0; }).map(function (c) { return { o: c, pos: [] }; }));
   }
   var qn = sansAccent(q.trim()), hex = /^#?([0-9a-f]{6})$/.exec(qn);
-  CMDS.forEach(function (c) { var s = score(qn, sansAccent(c.cle)); if (s) res.push({ o: c, pos: [], s: s[0] + 400 }); });
+  CMDS.forEach(function (c) { var s = score(qn, sansAccent(c.cle)); if (s) res.push({ o: c, pos: [], s: s[0] + ([qn, qn + "s"].indexOf(sansAccent(c.cle)) >= 0 ? 2000 : 400) }); });
   if (hex) { // couleur : les pièces dont une dominante est la plus proche
     ICONES.forEach(function (i) { var d = Math.min(dist2(hex[1], i.c1), dist2(hex[1], i.c2), dist2(hex[1], i.c3)); res.push({ o: i, pos: [], s: 3000 - Math.sqrt(d) }); });
     res.sort(function (a, b) { return b.s - a.s; }); return res.slice(0, 40);
@@ -428,7 +442,7 @@ function chercher(q) {
     if (r && r[0] < 900 && tousMots.length > 1 && tousMots.every(function (m) { return NOMS[k].indexOf(m) >= 0; })) r[0] = 880; // tous les mots, dans n'importe quel ordre
     else if (r && r[0] < 900 && qn.length > 3) r = null; // une sous-séquence lâche dans un texte long n'est pas une réponse
     else if (!r && tousMots.every(function (m) { return NOMS[k].indexOf(m) >= 0; })) r = [880, []];
-    if (r) { res.push({ o: i, pos: r[0] === 880 ? [] : r[1], s: r[0] + (i.musique ? 60 : 0) }); return; }
+    if (r) { res.push({ o: i, pos: r[0] === 880 ? [] : r[1], s: (sansAccent(i.nom) === qn ? 2500 : r[0]) + (i.musique ? 60 : 0) }); return; } // titre exact devant les commandes approchantes
     if (mots.length && mots.every(function (m) { return NOMS[k].split(/[\s'’(),:-]+/).some(function (w) { return w.length >= 4 && damerau1(m, w); }); })) res.push({ o: i, pos: [], s: 50 });
   });
   res.sort(function (a, b) { return b.s - a.s; });

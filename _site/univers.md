@@ -52,4 +52,4 @@ S'y ajoute l'**essai de pose** : dans la visionneuse, un motif se répète à l'
 | Clic | tressaillage : sept à onze craquelures courent depuis le point d'impact |
 
 ## 5. Contrôles prévus
-Banc `tests/banc.mjs` : socle, modules, reduit, contraste, optique, perf, a11y, horsligne, capacites (passe coupée comprise).
+Banc `tests/banc.mjs` : socle, modules, reduit, contraste, optique, perf, a11y, horsligne, retouches, capacites (passe coupée comprise).
